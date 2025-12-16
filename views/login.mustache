@@ -1,61 +1,58 @@
-<!DOCTYPE html>
+{{> header}}
 
-<html lang="uk">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Вхід</title>
-<style>
-body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; background-color: #f4f4f9; margin: 0; }
-.container { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); width: 350px; }
-h1 { text-align: center; color: #333; margin-bottom: 20px; }
-.error { color: red; text-align: center; margin-bottom: 15px; font-weight: bold; }
-label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; }
-input[type="email"], input[type="password"] {
-width: 100%;
-padding: 10px;
-margin-bottom: 15px;
-border: 1px solid #ccc;
-border-radius: 4px;
-box-sizing: border-box;
-}
-button {
-background-color: #007bff;
-color: white;
-padding: 12px;
-border: none;
-border-radius: 4px;
-cursor: pointer;
-width: 100%;
-font-size: 16px;
-transition: background-color 0.3s;
-}
-button:hover { background-color: #0056b3; }
-.link { text-align: center; margin-top: 15px; }
-.link a { color: #337ab7; text-decoration: none; }
-</style>
-</head>
-<body>
 <div class="container">
-<h1>Вхід</h1>
+    <div class="auth-container" style="background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 350px; margin: 50px auto;">
+        <h2 style="text-align:center; color: #333;">Вхід</h2>
+        
+        {{#error}}
+            <p style="color:red; text-align:center; font-weight:bold;">{{error}}</p>
+        {{/error}}
 
-    {{#errorMessage}}
-        <p class="error">{{errorMessage}}</p>
-    {{/errorMessage}}
+        <form id="loginForm" action="/login" method="POST">
+            <label style="display:block; margin-bottom:5px; font-weight:bold; color:#555;">Логін:</label>
+            <input type="text" name="username" required style="width:100%; padding:10px; margin-bottom:15px; border:1px solid #ccc; border-radius:4px; box-sizing: border-box;">
 
-    <form action="/login" method="POST">
-        <label for="email">Email:</label>
-        <input type="email" id="email" name="email" required placeholder="user@example.com">
+            <label style="display:block; margin-bottom:5px; font-weight:bold; color:#555;">Пароль:</label>
+            <input type="password" name="password" required style="width:100%; padding:10px; margin-bottom:15px; border:1px solid #ccc; border-radius:4px; box-sizing: border-box;">
 
-        <label for="password">Пароль:</label>
-        <input type="password" id="password" name="password" required placeholder="Ваш пароль">
-
-        <button type="submit">Увійти</button>
-    </form>
-
-    <p class="link">Немає облікового запису? <a href="/register">Зареєструватися</a></p>
+            <button type="submit" class="btn" style="width:100%; background:#007bff; color:white; padding:10px; border:none; border-radius:4px; cursor:pointer; font-size:16px;">Увійти</button>
+        </form>
+        
+        <p style="text-align:center; margin-top:15px;">
+            <a href="/register" style="color: #007bff; text-decoration: none;">Немає акаунту? Реєстрація</a>
+        </p>
+    </div>
 </div>
 
+<script>
+    // Скрипт для збереження токена (Лабораторна 4)
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
+        e.preventDefault(); 
+        
+        const formData = new FormData(this);
+        const data = Object.fromEntries(formData.entries());
 
-</body>
-</html>
+        try {
+            // 1. Тихий запит за токеном
+            const response = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (response.ok) {
+                const result = await response.json();
+                // 2. Зберігаємо токен
+                localStorage.setItem('jwt_token', result.token);
+                console.log('Token saved!');
+            }
+        } catch (err) {
+            console.error('Login error:', err);
+        }
+
+        // 3. Продовжуємо звичайний вхід
+        this.submit();
+    });
+</script>
+
+{{> footer}}

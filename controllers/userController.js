@@ -1,238 +1,261 @@
-// Імпорт моделі користувача та бібліотеки для хешування
-const User = require('../models/User');
-const bcrypt = require('bcryptjs');
+// controllers/userController.js
+const User = require('../models/userModel');
+const bcrypt = require('bcryptjs'); // Потрібен тут для update/create
 
-// --- 1. АВТЕНТИФІКАЦІЯ ---
+// ===================================================
+// 1. MIDDLEWARE (Охоронці маршрутів)
+// ===================================================
 
-// 1.1. Показати сторінку реєстрації (GET /register)
-exports.getRegister = (req, res) => {
-    // Якщо користувач вже увійшов, перенаправляємо на сторінку користувачів
-    if (req.session.userId) {
-        return res.redirect('/users');
+// Перевіряє, чи користувач увійшов
+exports.requireLogin = (req, res, next) => {
+    if (req.session && req.session.userId) {
+        return next();
     }
-    res.render('register', { errorMessage: null });
+    // Інакше перенаправляємо на сторінку входу
+    res.redirect('/login');
 };
 
-// 1.2. Обробка форми реєстрації (POST /register)
-exports.postRegister = async (req, res) => {
-    const { name, email, password } = req.body;
-
+// Перевіряє, чи користувач є адміністратором
+exports.requireAdmin = async (req, res, next) => {
+    if (!req.session || !req.session.userId) {
+        return res.redirect('/login');
+    }
+    
     try {
-        // Перевірка, чи не існує вже користувач з такою поштою
-        let user = await User.findOne({ email });
-        if (user) {
-            return res.render('register', { errorMessage: 'Користувач з цією поштою вже існує.' });
+        const user = await User.findById(req.session.userId);
+        
+        if (user && user.role === 'admin') {
+            req.user = user; 
+            return next();
         }
 
-        // ХЕШУВАННЯ ПАРОЛЯ
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
-
-        // Створення нового користувача (роль за замовчуванням - 'user')
-        user = new User({
-            name,
-            email,
-            password: hashedPassword,
-            role: 'user' 
+        res.status(403).render('error', { 
+            message: 'Доступ заборонено. Потрібні права адміністратора.',
+            status: 403,
+            isLoggedIn: !!req.session.userId 
         });
-
-        await user.save();
-        res.redirect('/login');
-
     } catch (err) {
-        console.error("Помилка реєстрації:", err);
-        res.status(500).send('Помилка сервера при реєстрації.');
+        console.error("RequireAdmin Error:", err);
+        res.status(500).render('error', { message: 'Помилка сервера', isLoggedIn: !!req.session.userId });
     }
 };
 
-// 1.3. Показати сторінку входу (GET /login)
-exports.getLogin = (req, res) => {
-    // Якщо користувач вже увійшов, перенаправляємо на сторінку користувачів
-    if (req.session.userId) {
-        return res.redirect('/users');
-    }
-    res.render('login', { errorMessage: null });
+// ===================================================
+// 2. АВТЕНТИФІКАЦІЯ
+// ===================================================
+
+// GET /register
+exports.getRegister = (req, res) => {
+    if (req.session.userId) return res.redirect('/profile'); 
+    res.render('register');
 };
 
-// 1.4. Обробка входу (POST /login) - ЛОГІКА АВТЕНТИФІКАЦІЇ
-exports.postLogin = async (req, res) => {
-    const { email, password } = req.body;
+// POST /register
+exports.postRegister = async (req, res) => {
+    const { username, email, password } = req.body;
 
     try {
-        // 1. Знайти користувача за email
-        const user = await User.findOne({ email });
-        if (!user) {
-            return res.render('login', { errorMessage: 'Невірний Email або пароль.' });
-        }
+        const userCount = await User.countDocuments();
+        // ПЕРШИЙ КОРИСТУВАЧ АВТОМАТИЧНО СТАЄ АДМІНОМ
+        const role = userCount === 0 ? 'admin' : 'user';
 
-        // 2. Порівняти наданий пароль з хешем у базі даних
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) {
-            return res.render('login', { errorMessage: 'Невірний Email або пароль.' });
-        }
+        const newUser = new User({ username, email, password, role });
+        await newUser.save();
 
-        // 3. Якщо автентифікація успішна, зберегти ID користувача в сесію
-        req.session.userId = user._id;
+        req.session.userId = newUser._id;
+        req.session.userRole = newUser.role;
 
-        // 4. Перенаправити на захищений маршрут
-        res.redirect('/users');
-
+        // ЗМІНЕНО: Перенаправляємо на сторінку профілю
+        res.redirect('/profile'); 
     } catch (err) {
-        console.error("Помилка входу:", err);
-        res.status(500).send('Помилка сервера при вході.');
+        let errorMessage = 'Помилка реєстрації. Спробуйте пізніше.';
+        if (err.code === 11000) {
+            errorMessage = 'Користувач з таким логіном або email вже існує.';
+        }
+        console.error("Registration Error:", err);
+        res.render('register', { error: errorMessage, username, email });
     }
 };
 
-// 1.5. Вихід (POST /logout) - ЛОГІКА ВИХОДУ З СИСТЕМИ
+// GET /login
+exports.getLogin = (req, res) => {
+    if (req.session.userId) return res.redirect('/profile');
+    res.render('login');
+};
+
+// POST /login
+exports.postLogin = async (req, res) => {
+    const { username, password } = req.body;
+
+    try {
+        const user = await User.findOne({ username });
+        
+        if (!user) {
+            return res.render('login', { error: 'Невірний логін або пароль.' });
+        }
+
+        const isMatch = await user.comparePassword(password);
+
+        if (!isMatch) {
+            return res.render('login', { error: 'Невірний логін або пароль.' });
+        }
+
+        req.session.userId = user._id;
+        req.session.userRole = user.role; 
+
+        // ЗМІНЕНО: Перенаправляємо на сторінку профілю
+        res.redirect('/profile');
+
+    } catch (err) {
+        console.error("Login Error:", err);
+        res.status(500).render('login', { error: 'Помилка сервера під час входу.' });
+    }
+};
+
+// POST /logout
 exports.postLogout = (req, res) => {
-    // Знищуємо сесію, щоб "забути" користувача
     req.session.destroy(err => {
         if (err) {
-            console.error("Помилка знищення сесії:", err);
+            console.error('Logout Error:', err);
+            return res.status(500).render('error', { message: 'Помилка виходу' });
         }
-        // Після виходу перенаправляємо на сторінку входу
-        res.redirect('/login');
+        // Перенаправляємо на головну сторінку клієнтського сайту
+        res.redirect('/');
     });
 };
 
 
-// --- 2. MIDDLEWARE ДЛЯ ЗАХИСТУ (використовуємо в server.js) ---
+// ===================================================
+// 3. ПЕРСОНАЛЬНИЙ ПРОФІЛЬ (НОВА ФУНКЦІЯ)
+// ===================================================
 
-// 2.1. Вимагає, щоб користувач був у системі (Автентифікація)
-exports.requireLogin = (req, res, next) => {
-    if (req.session.userId) {
-        next(); 
-    } else {
-        res.redirect('/login');
-    }
-};
-
-// 2.2. Вимагає, щоб користувач мав роль 'admin' (Авторизація)
-exports.requireAdmin = async (req, res, next) => {
+// GET /profile - Показати особистий профіль
+exports.getProfile = async (req, res) => {
     try {
-        // Знаходимо користувача за ID сесії
+        // Знаходимо користувача, включаючи хешований пароль для демонстрації
         const user = await User.findById(req.session.userId);
-
-        // Перевіряємо, чи існує користувач і чи має він роль 'admin'
-        if (user && user.role === 'admin') {
-            next(); // Якщо так, продовжуємо
-        } else {
-            // Якщо ні, відмовляємо в доступі (наприклад, 403 Forbidden)
-            // Виводимо повідомлення та перенаправляємо назад
-            console.warn(`Користувач ID: ${req.session.userId} спробував отримати доступ до адмін-функціоналу.`);
-            return res.status(403).send('Доступ заборонено: потрібні права адміністратора.');
+        
+        if (!user) {
+            req.session.destroy(() => res.redirect('/login'));
+            return;
         }
+
+        const data = {
+            username: user.username,
+            email: user.email,
+            role: user.role,
+            isAdmin: user.role === 'admin',
+            
+            // ПЕРЕДАЄМО ХЕШОВАНИЙ ПАРОЛЬ В ЯКОСТІ ЗАГЛУШКИ
+            // (Щоб клієнтський JS міг його відобразити при натисканні)
+            hashedPasswordPlaceholder: user.password 
+        };
+        
+        // Рендеримо новий шаблон 'profile.mustache'
+        res.render('profile', { 
+            title: 'Мій Профіль',
+            ...data,
+        });
+
     } catch (err) {
-        console.error("Помилка авторизації адміністратора:", err);
-        res.status(500).send('Помилка сервера при перевірці прав.');
+        console.error("Get Profile Error:", err);
+        res.status(500).render('error', { message: 'Помилка завантаження профілю.' });
     }
 };
 
 
-// --- 3. ЛОГІКА CRUD (ПОВНА РЕАЛІЗАЦІЯ) ---
+// ===================================================
+// 4. CRUD (ДОСТУПНО ТІЛЬКИ ADMIN)
+// ===================================================
 
-// 3.1. Отримати всіх користувачів (GET /users)
+// GET /users - Показати всіх користувачів
 exports.getUsers = async (req, res) => {
     try {
-        // Знаходимо всіх користувачів
-        const users = await User.find();
+        const users = await User.find().select('-password').lean(); 
+        const isAdmin = req.session.userRole === 'admin';
+        const currentUserId = req.session.userId.toString();
         
-        // Знаходимо поточного користувача для перевірки його ролі
-        const currentUser = await User.findById(req.session.userId);
-
-        // Визначаємо, чи є поточний користувач адміністратором
-        const isAdmin = currentUser && currentUser.role === 'admin';
-        const currentUserName = currentUser ? currentUser.name : 'Гість';
+        // Додаємо допоміжні поля для шаблонізатора Mustache
+        const processedUsers = users.map(user => ({
+            ...user,
+            isCurrent: user._id.toString() === currentUserId,
+            isAdminRole: user.role === 'admin',
+            isUserRole: user.role === 'user'
+        }));
 
         res.render('users', { 
-            title: `Список користувачів (Увійшов: ${currentUserName})`,
-            users: users.map(user => user.toObject()),
-            isAdmin: isAdmin // Передаємо статус адміністратора в шаблон
+            users: processedUsers, 
+            isAdmin
         });
+
     } catch (err) {
-        console.error("Помилка завантаження користувачів:", err);
-        res.status(500).send('Помилка завантаження користувачів.');
+        console.error("Get Users Error:", err);
+        res.status(500).render('error', { message: 'Помилка завантаження списку користувачів.' });
     }
 };
 
-
-// 3.2. Створити користувача (POST /users) - Тільки для адміністратора
+// POST /users - Створення нового користувача (Admin only)
 exports.createUser = async (req, res) => {
-    const { name, email, password } = req.body;
-
+    const { username, email, password, role } = req.body;
     try {
-        // На адмін-панелі ми можемо створювати користувачів з простим паролем (якщо він є), 
-        // але найкраще хешувати його, якщо він наданий.
-        let hashedPassword = null;
-        if (password) {
-            const salt = await bcrypt.genSalt(10);
-            hashedPassword = await bcrypt.hash(password, salt);
-        }
-
-        const newUser = new User({
-            name,
-            email,
-            // Якщо пароль надано, використовуємо хеш; інакше, залишаємо поле порожнім (або встановлюємо заглушку)
-            password: hashedPassword || 'password-not-set', 
-            role: 'user' // За замовчуванням створюємо як звичайного користувача
-        });
-
+        const newUser = new User({ username, email, password, role: role || 'user' });
         await newUser.save();
         res.redirect('/users');
     } catch (err) {
-        console.error("Помилка створення користувача адміністратором:", err);
-        res.status(500).send('Помилка сервера при створенні користувача.');
+        let errorMessage = 'Помилка створення користувача.';
+        if (err.code === 11000) {
+            errorMessage = 'Користувач з таким логіном/email вже існує.';
+        }
+        console.error("Create User Error:", err);
+        res.render('error', { message: errorMessage });
     }
 };
 
-// 3.3. Оновити користувача (POST /users/update/:id) - Тільки для адміністратора
+// POST /users/update/:id - Оновлення користувача (Admin only)
 exports.updateUser = async (req, res) => {
     const { id } = req.params;
-    const { name, email } = req.body;
+    const { email, role, password } = req.body;
+    
+    // Перевірка на самозміну ролі
+    if (req.session.userId && id === req.session.userId.toString() && role && role !== req.session.userRole) {
+        return res.render('error', { message: 'Ви не можете змінити власну роль.', status: 403 });
+    }
 
     try {
-        // Знаходимо користувача за ID та оновлюємо поля
-        // new: true поверне оновлений документ
-        const updatedUser = await User.findByIdAndUpdate(
-            id, 
-            { name, email }, 
-            { new: true, runValidators: true }
-        );
+        const updateData = { email, role };
 
-        if (!updatedUser) {
-            return res.status(404).send('Користувача не знайдено.');
+        if (password) {
+            // Якщо пароль є, його треба хешувати вручну
+            const salt = await bcrypt.genSalt(10);
+            updateData.password = await bcrypt.hash(password, salt);
         }
 
+        await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
         res.redirect('/users');
+
     } catch (err) {
-        console.error(`Помилка оновлення користувача ID ${id}:`, err);
-        res.status(500).send('Помилка сервера при оновленні користувача.');
+        console.error("Update User Error:", err);
+        res.render('error', { message: 'Помилка оновлення користувача.' });
     }
 };
 
-// 3.4. Видалити користувача (POST /users/delete/:id) - Тільки для адміністратора
+// POST /users/delete/:id - Видалення користувача (Admin only)
 exports.deleteUser = async (req, res) => {
     const { id } = req.params;
 
+    // Запобігти самовидаленню
+    if (id === req.session.userId.toString()) {
+        return res.render('error', { message: 'Ви не можете видалити власний обліковий запис через CRUD.', status: 403 });
+    }
+
     try {
-        // Знаходимо користувача за ID та видаляємо
-        const deletedUser = await User.findByIdAndDelete(id);
-
-        if (!deletedUser) {
-            return res.status(404).send('Користувача не знайдено.');
+        const result = await User.findByIdAndDelete(id);
+        if (!result) {
+            return res.render('error', { message: 'Користувача не знайдено.' });
         }
-
-        // Перевірка: якщо адміністратор видаляє сам себе, треба вийти з системи
-        if (req.session.userId === id) {
-            return req.session.destroy(err => {
-                if (err) console.error("Помилка знищення сесії:", err);
-                res.redirect('/login');
-            });
-        }
-        
         res.redirect('/users');
     } catch (err) {
-        console.error(`Помилка видалення користувача ID ${id}:`, err);
-        res.status(500).send('Помилка сервера при видаленні користувача.');
+        console.error("Delete User Error:", err);
+        res.render('error', { message: 'Помилка видалення користувача.' });
     }
 };

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Сервіс оголошень</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="top-bar">
+      <button id="menuBtn" class="menu-btn" aria-label="меню">☰</button>
+      <h1 id="siteTitle">Сервіс оголошень</h1>
+      <a href="#add" class="btn">+ Опублікувати товар</a>
+    </div>
+
+    <nav id="menu" aria-hidden="true">
+      <a href="#home" class="nav-link">🏠 Головна</a>
+      <a href="/login" class="nav-link">👤 Профіль / Вхід</a>
+      <a href="#cart" class="nav-link">🛒 Кошик <span id="cartCountBadge" class="badge">0</span></a>
+      <a href="#settings" class="nav-link">⚙️ Налаштування</a>
+    </nav>
+  </header>
+
+  <main id="content">
+    <!-- Динамічний контент тут -->
+  </main>
+
+  <footer>
+    © <span id="year"></span> Сервіс оголошень
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

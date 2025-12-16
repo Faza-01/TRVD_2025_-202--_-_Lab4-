@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{title}}</title> 
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --secondary-color: #6c757d;
+            --bg-color: #f4f4f9; 
+            --card-bg: white; 
+            --text-color: #333;
+            --border-color: #ddd;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding-top: 60px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+        /* Стилі для центрування форм */
+        .auth-container { 
+            background: var(--card-bg); 
+            padding: 30px; 
+            border-radius: 8px; 
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); 
+            width: 350px; 
+            max-width: 90%; 
+            margin: 50px auto; /* Центрування відступом */
+        }
+        .btn { padding: 10px 15px; border-radius: 4px; border:none; cursor:pointer; }
+        .btn-primary { background: var(--primary-color); color: white; }
+        input { width: 100%; padding: 8px; margin-bottom: 10px; box-sizing: border-box;}
+        
+        header { background: white; padding: 10px 0; position: fixed; top: 0; width: 100%; border-bottom: 1px solid #ddd; }
+        .nav-content { max-width: 1000px; margin: auto; display: flex; justify-content: space-between; padding: 0 20px;}
+        .nav-links a { margin-left: 15px; text-decoration: none; color: #333; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="nav-content">
+            <a href="/" style="font-weight:bold; text-decoration:none; color:#007bff;">Мій Сайт</a>
+            <div class="nav-links">
+                {{#isAuthenticated}}
+                    <a href="/profile">Профіль</a>
+                    {{#isAdmin}}<a href="/users">Користувачі</a>{{/isAdmin}}
+                    <form action="/logout" method="POST" style="display:inline;">
+                        <button type="submit" class="btn" style="background:gray; color:white; padding: 5px 10px;">Вийти</button>
+                    </form>
+                {{/isAuthenticated}}
+                {{^isAuthenticated}}
+                    <a href="/login">Вхід</a>
+                    <a href="/register">Реєстрація</a>
+                {{/isAuthenticated}}
+            </div>
+        </div>
+    </header>
+    
+    <div class="container">
+        {{{yield}}}
+    </div>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вебдодаток</title> 
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        /* ТВОЇ СТИЛІ */
+        body { font-family: sans-serif; background-color: #f4f4f9; margin: 0; padding-top: 60px; }
+        .container { max-width: 1000px; margin: auto; padding: 20px; }
+        
+        /* Стилі для форм */
+        .auth-container { 
+            background: white; padding: 30px; border-radius: 8px; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1); 
+            width: 350px; margin: 50px auto; 
+        }
+        input { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .btn { padding: 10px 15px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; width: 100%; }
+        .btn:hover { background: #0056b3; }
+        
+        /* Хедер */
+        header { background: white; padding: 15px; position: fixed; top: 0; width: 100%; border-bottom: 1px solid #ddd; z-index: 1000; }
+        .nav-content { max-width: 1000px; margin: auto; display: flex; justify-content: space-between; }
+        .nav-links a { margin-left: 15px; text-decoration: none; color: #333; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="nav-content">
+            <a href="/" style="font-weight:bold; text-decoration:none; color:#007bff; font-size: 1.2em;">Мій Сайт</a>
+            <div class="nav-links">
+                {{#isAuthenticated}}
+                    <a href="/profile">Профіль</a>
+                    {{#isAdmin}}<a href="/users">Користувачі</a>{{/isAdmin}}
+                    <form action="/logout" method="POST" style="display:inline;">
+                        <button type="submit" style="background:gray; border:none; color:white; padding:5px 10px; border-radius:4px; cursor:pointer; margin-left:10px;">Вийти</button>
+                    </form>
+                {{/isAuthenticated}}
+                {{^isAuthenticated}}
+                    <a href="/login">Вхід</a>
+                    <a href="/register">Реєстрація</a>
+                {{/isAuthenticated}}
+            </div>
+        </div>
+    </header>
+    
+    <div class="container">
